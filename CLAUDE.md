@@ -111,6 +111,8 @@ A shot returns a `Frame` (`src/engine/kit.ts`). The fields:
 | `tower` | Clock tower bell: `{bellSwing, gearIn, lever, glow}`. |
 | `wave` | The bell's sound ring spreading over the town. |
 | `shake`, `flash`, `tint`, `clock` | Camera shake, a white flash, a colour overlay, a countdown box. |
+| `fx` | Superpowers (`src/world/Powers.tsx`): `beams[] {from, to, color, width?}`, `bursts[] {at, color, r?, k}`, `auras[]`, `shields[]`, `trails[]`. Keep beam width 0.25–0.45. |
+| `subscribe` | `false` hides the subscribe button in that shot. It shows on its own at ~33 % and in the last 5 s. |
 | `focus` | Where the shadow-casting sun is centred (put it near the action). |
 
 Use `k` (0..1 across the shot) for story beats, so a shot plays the same at any
@@ -121,7 +123,12 @@ for townsfolk.
 **Avatars** (`src/world/Avatar.tsx`):
 - `LOOKS`: `hero` (blond spiky hair, blue open jacket), `kid` (yellow hoodie, use
   `scale: 0.5`), `girl`, `survivor`, `victim`. For random townsfolk use `townLook(seed)`.
-- `anim`: `idle walk run panic lookup climb jump bike bang cheer shout lever work grabbed point sit`.
+- `anim`: `idle walk run panic lookup climb jump bike bang cheer shout lever work grabbed point sit`,
+  and fight moves `fly hover punch kick blast guard fall land`. Moods add `angry`.
+- **Heroes and villains** (`src/world/roster.ts`): `HEROES` (stormbolt, luma, cinder,
+  tidebreaker) and `VILLAINS` (gloom, rustking, frostfang, hollowqueen), each with a
+  `look` (suit, emblem, cape, mask, horns, glowing eyes), a `power` colour, powers,
+  weakness and origin. `stories/_lineup` renders all of them and every effect.
 
 **The town** (`src/world/layout.ts`; units: an avatar is ~3 tall, a floor 4.2):
 - Plaza: `|x|,|z| < 41`. The fountain is at the origin (r 8), trees stand on r 34

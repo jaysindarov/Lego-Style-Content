@@ -6,10 +6,10 @@ import React, { useMemo } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-import { faceTex, rng, torsoTex } from "./textures";
+import { faceTex, rng, torsoTex, type Emblem } from "./textures";
 import { shadowFaceTex } from "./textures";
 
-export type Mood = "smile" | "scared" | "shout" | "worried" | "happy" | "grin";
+export type Mood = "smile" | "scared" | "shout" | "worried" | "happy" | "grin" | "angry";
 export type Anim =
   | "idle"
   | "walk"
@@ -26,7 +26,16 @@ export type Anim =
   | "work"
   | "grabbed"
   | "point"
-  | "sit";
+  | "sit"
+  // fight moves
+  | "fly"
+  | "hover"
+  | "punch"
+  | "kick"
+  | "blast"
+  | "guard"
+  | "fall"
+  | "land";
 
 export type Look = {
   skin: string;
@@ -34,9 +43,17 @@ export type Look = {
   hairStyle: "spiky" | "short" | "long" | "beanie" | "bald";
   top: string;
   shirt: string;
-  topKind: "jacket" | "hoodie" | "tee" | "dress";
+  topKind: "jacket" | "hoodie" | "tee" | "dress" | "suit";
   pants: string;
   shoes: string;
+  /** superhero and villain parts, all optional */
+  emblem?: Emblem; // chest sign on a "suit", drawn in `shirt` colour
+  cape?: string;
+  mask?: string; // domino mask colour
+  eyes?: string; // glowing eye colour (villains): the face is unlit
+  gloves?: string;
+  horns?: string;
+  helmet?: string; // a full cowl over the head, replaces hair
 };
 
 export const LOOKS: Record<string, Look> = {
@@ -221,8 +238,101 @@ const pose = (anim: Anim, t: number): Pose => {
       p.rl = 1.5;
       p.hipY = -0.9;
       break;
+    case "fly":
+      // flat out, one fist forward
+      p.lean = 1.35;
+      p.ra = 3.0;
+      p.la = 0.2 + s(t * 6) * 0.05;
+      p.ll = -0.15 + s(t * 5) * 0.08;
+      p.rl = -0.05 - s(t * 5) * 0.08;
+      p.head = 1.0;
+      break;
+    case "hover":
+      p.bob = s(t * 2.4) * 0.25;
+      p.laz = 0.55 + s(t * 2.4) * 0.05;
+      p.raz = 0.55 - s(t * 2.4) * 0.05;
+      p.la = 0.25;
+      p.ra = 0.25;
+      p.ll = 0.15;
+      p.rl = -0.1;
+      break;
+    case "punch": {
+      // two quick jabs a second, right fist driving forward
+      const k = (t * 2) % 1;
+      const hit = k < 0.25 ? k / 0.25 : Math.max(0, 1 - (k - 0.25) / 0.45);
+      p.ra = 0.6 + hit * 1.0;
+      p.la = 1.2 - hit * 0.5;
+      p.lean = 0.15 + hit * 0.25;
+      p.ll = 0.5;
+      p.rl = -0.4;
+      break;
+    }
+    case "kick": {
+      const k = (t * 1.5) % 1;
+      const hit = k < 0.3 ? k / 0.3 : Math.max(0, 1 - (k - 0.3) / 0.5);
+      p.rl = hit * 1.6;
+      p.ll = -0.2;
+      p.lean = -0.3 * hit;
+      p.la = 1.0;
+      p.ra = 0.8;
+      p.laz = 0.3;
+      break;
+    }
+    case "blast":
+      // both palms forward, a little recoil shake
+      p.la = 1.57 + s(t * 40) * 0.03;
+      p.ra = 1.57 - s(t * 40) * 0.03;
+      p.laz = -0.12;
+      p.raz = -0.12;
+      p.lean = -0.08;
+      p.ll = 0.4;
+      p.rl = -0.35;
+      break;
+    case "guard":
+      p.la = 2.2;
+      p.ra = 2.2;
+      p.laz = -0.5;
+      p.raz = -0.5;
+      p.lean = 0.1;
+      p.ll = 0.3;
+      p.rl = -0.3;
+      p.hipY = -0.2;
+      break;
+    case "fall":
+      // knocked back through the air
+      p.lean = -0.9;
+      p.la = 2.4;
+      p.ra = 2.0;
+      p.laz = 0.6;
+      p.raz = 0.6;
+      p.ll = 0.7;
+      p.rl = 0.2;
+      p.head = -0.3;
+      break;
+    case "land":
+      // the three-point hero landing
+      p.hipY = -1.0;
+      p.ll = 1.4;
+      p.rl = -0.2;
+      p.ra = 0.9;
+      p.la = -0.6;
+      p.laz = 0.4;
+      p.lean = 0.5;
+      p.head = 0.3;
+      break;
   }
   return p;
+};
+
+/** How far the cape swings out behind (radians from hanging straight down). */
+const capeLift = (anim: Anim, t: number) => {
+  const flutter = Math.sin(t * 9) * 0.06 + Math.sin(t * 13.7) * 0.04;
+  if (anim === "fly") return 0.18 + flutter; // the body is horizontal: hanging straight already trails behind
+  if (anim === "run" || anim === "panic") return 0.75 + flutter;
+  if (anim === "fall") return -0.6 + flutter;
+  if (anim === "hover" || anim === "jump" || anim === "land") return 0.45 + flutter;
+  if (anim === "punch" || anim === "kick" || anim === "blast") return 0.3 + flutter;
+  return 0.08 + flutter * 0.5;
 };
 
 const mat = (color: string, map?: THREE.Texture) =>
@@ -259,9 +369,15 @@ export const Avatar: React.FC<{
     const sideTop = mat(look.top);
     return {
       skin,
-      face: mat(look.skin, faceTex(look.skin, mood)),
+      face: look.eyes
+        ? new THREE.MeshBasicMaterial({ map: faceTex(look.skin, mood, look.mask, look.eyes) })
+        : mat(look.skin, faceTex(look.skin, mood, look.mask)),
       top: sideTop,
-      torsoFront: mat(look.top, torsoTex(look.top, look.shirt, look.topKind)),
+      torsoFront: mat(look.top, torsoTex(look.top, look.shirt, look.topKind, look.emblem)),
+      cape: new THREE.MeshStandardMaterial({ color: look.cape ?? look.top, roughness: 0.7, side: THREE.DoubleSide }),
+      glove: mat(look.gloves ?? look.skin),
+      horn: mat(look.horns ?? "#222222"),
+      helmet: mat(look.helmet ?? look.hair),
       pants: mat(look.pants),
       shoes: mat(look.shoes),
       hair: mat(look.hair),
@@ -277,7 +393,7 @@ export const Avatar: React.FC<{
   const arm = (side: 1 | -1, pitch: number, lift: number) => (
     <group position={[side * 1.5, 4, 0]} rotation={[-pitch, 0, side * lift]}>
       <mesh geometry={limbGeo} material={m.top} position={[0, -1, 0]} castShadow={cs} />
-      <mesh geometry={handGeo} material={m.skin} position={[0, -1.75, 0]} castShadow={cs} />
+      <mesh geometry={handGeo} material={m.glove} position={[0, -1.75, 0]} castShadow={cs} />
       {holding === "bucket" && side === 1 ? (
         <group position={[0, -2.4, 0.2]}>
           <mesh material={m.metal} castShadow={cs}>
@@ -369,11 +485,35 @@ export const Avatar: React.FC<{
         </mesh>
         {arm(-1, p.la, p.laz)}
         {arm(1, p.ra, p.raz)}
+        {look.cape && !shadow ? (
+          // hangs from the shoulders; streams out behind when flying or running
+          <group position={[0, 4.05, -0.56]} rotation={[capeLift(anim, t), 0, 0]}>
+            <mesh material={m.cape} position={[0, -1.75, 0]} castShadow={cs}>
+              <boxGeometry args={[2.3, 3.5, 0.08]} />
+            </mesh>
+          </group>
+        ) : null}
         <group position={[0, 4.62, 0]} rotation={[-p.head, p.headYaw, 0]}>
           <mesh material={head} castShadow={cs}>
             <boxGeometry args={[1.25, 1.25, 1.25]} />
           </mesh>
-          {hair()}
+          {look.helmet && !shadow ? (
+            <group>
+              <mesh geometry={cube} material={m.helmet} position={[0, 0.5, -0.05]} scale={[1.36, 0.42, 1.36]} castShadow={cs} />
+              <mesh geometry={cube} material={m.helmet} position={[0, 0, -0.62]} scale={[1.36, 1.3, 0.16]} castShadow={cs} />
+              <mesh geometry={cube} material={m.helmet} position={[0.64, 0.05, -0.1]} scale={[0.12, 1.2, 1.1]} castShadow={cs} />
+              <mesh geometry={cube} material={m.helmet} position={[-0.64, 0.05, -0.1]} scale={[0.12, 1.2, 1.1]} castShadow={cs} />
+            </group>
+          ) : (
+            hair()
+          )}
+          {look.horns && !shadow
+            ? [-1, 1].map((side) => (
+                <mesh key={side} material={m.horn} position={[side * 0.55, 0.95, 0.1]} rotation={[0.25, 0, side * -0.45]} castShadow={cs}>
+                  <coneGeometry args={[0.2, 0.9, 6]} />
+                </mesh>
+              ))
+            : null}
         </group>
       </group>
     </group>

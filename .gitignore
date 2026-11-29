@@ -12,3 +12,4 @@ public/Rounded.ttf
 stories/*/voice/
 logs/
 deploy/host
+stories/*/.done

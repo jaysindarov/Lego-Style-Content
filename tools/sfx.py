@@ -11,7 +11,10 @@ Cue format, on a shot in story.json:
 Top-level "pulses": [{"shot": "carCrack", "at": 0, "dur": 9}] add a heartbeat bed.
 
 Sounds: siren rumble rumble_long boom roar scream chomp whoosh horn bell clank
-tick crush clunk ring stomp shriek shatter buzz spark chime knock creak slam paper ding rewind radio (add new ones in build_library()).
+tick crush clunk ring stomp shriek shatter buzz spark chime knock creak slam paper ding rewind radio
+zap punch kick powerup flyby shieldhit click (add new ones in build_library()).
+The subscribe reminder (see subscribeWindows in src/engine/Story.tsx) gets its click and ding
+automatically; set "subscribe": false in story.json to leave them out.
 """
 
 import json
@@ -157,6 +160,32 @@ def build_library(DUR):
         1.2,
     )
     gen("paper", "anoisesrc=color=white:amplitude=0.8,highpass=f=1800,lowpass=f=8000,tremolo=f=17:d=0.9,volume='sin(PI*t/0.7)':eval=frame", 0.7)
+    # superhero sounds
+    gen_complex(
+        "zap",  # an energy beam: a falling laser chirp over crackle
+        "aevalsrc='0.4*sin(2*PI*(1400*t-500*t*t))*exp(-1.2*t)+0.15*sin(2*PI*90*t)':d=1.1[a];"
+        "anoisesrc=color=white:amplitude=0.5:d=1.1,highpass=f=2000,tremolo=f=53:d=1,volume='exp(-2*t)':eval=frame[b];"
+        "[a][b]amix=inputs=2:normalize=0,afade=t=out:st=0.8:d=0.3",
+        1.1,
+    )
+    gen_complex(
+        "punch",  # a heavy hit: low thump plus a sharp slap
+        "aevalsrc='0.9*exp(-18*t)*sin(2*PI*(95-40*t)*t)':d=0.5[a];"
+        "anoisesrc=color=white:amplitude=0.9:d=0.5,lowpass=f=3500,volume='exp(-45*t)':eval=frame[b];"
+        "[a][b]amix=inputs=2:normalize=0",
+        0.5,
+    )
+    gen_complex(
+        "kick",
+        "aevalsrc='0.8*exp(-14*t)*sin(2*PI*(70-25*t)*t)':d=0.6[a];"
+        "anoisesrc=color=pink:amplitude=0.8:d=0.6,bandpass=f=900:w=1200,volume='exp(-30*t)':eval=frame[b];"
+        "[a][b]amix=inputs=2:normalize=0",
+        0.6,
+    )
+    gen("powerup", "aevalsrc='0.3*sin(2*PI*(180*t+260*t*t))*min(1,t*3)*(1-0.6*t/1.6)+0.12*sin(2*PI*(360*t+520*t*t))'", 1.6)
+    gen("flyby", "anoisesrc=color=pink:amplitude=1,bandpass=f=700:w=900,volume='pow(sin(PI*t/1.2),3)':eval=frame,aecho=0.6:0.3:40:0.3", 1.2)
+    gen("shieldhit", "aevalsrc='0.4*exp(-5*t)*(sin(2*PI*620*t)+0.7*sin(2*PI*930*t)+0.4*sin(2*PI*1460*t))*(1+0.3*sin(2*PI*14*t))'", 1.2)
+    gen("click", "aevalsrc='0.7*exp(-120*t)*sin(2*PI*1800*t)+0.4*exp(-80*t)*sin(2*PI*900*t)'", 0.15)
     # same-tuesday sounds
     gen("ding", "aevalsrc='0.35*exp(-6*t)*(sin(2*PI*2400*t)+0.6*sin(2*PI*3610*t))+0.35*exp(-6*max(0,t-0.18))*gte(t,0.18)*(sin(2*PI*2400*t)+0.6*sin(2*PI*3610*t))'", 0.9)
     gen_complex(
@@ -229,6 +258,11 @@ def main():
                     t = at(sh["name"], c["at"] + r * c.get("step", 0))
                     dur = until(c["until"], sh["name"]) - t if c.get("until") else None
                     cues.append((t, c["sound"], c.get("vol", 1.0), dur))
+    if story.get("subscribe", True):
+        # mirror subscribeWindows() in src/engine/Story.tsx: the hand clicks 1.3 s in
+        for start in (round(DUR * 0.33, 1), max(0.0, round(DUR - 5.6, 1))):
+            cues.append((start + 1.3, "click", 0.7, None))
+            cues.append((start + 1.38, "ding", 0.45, None))
     pulses = [(at(p["shot"], p.get("at", 0)), p["dur"]) for p in story.get("pulses", [])]
 
     inputs = ["-i", str(build / "narration.wav"), "-i", str(LIB / "drone.wav")]

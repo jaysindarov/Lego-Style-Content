@@ -263,10 +263,69 @@ export const plazaTex = () =>
   });
 
 /** Classic blocky avatar face on skin. */
-export const faceTex = (skin: string, mood: "smile" | "scared" | "shout" | "worried" | "happy" | "grin") =>
-  canvasTex(`face-${skin}-${mood}`, 128, 128, (g, w, h) => {
+export const faceTex = (
+  skin: string,
+  mood: "smile" | "scared" | "shout" | "worried" | "happy" | "grin" | "angry",
+  mask?: string,
+  eyes?: string,
+) =>
+  canvasTex(`face-${skin}-${mood}-${mask ?? ""}-${eyes ?? ""}`, 128, 128, (g, w, h) => {
     g.fillStyle = skin;
     g.fillRect(0, 0, w, h);
+    if (mask) {
+      // a hero's domino mask across the eyes, with pointed ends
+      g.fillStyle = mask;
+      g.beginPath();
+      g.moveTo(0, 38);
+      g.lineTo(128, 38);
+      g.lineTo(128, 68);
+      g.lineTo(76, 72);
+      g.lineTo(64, 64);
+      g.lineTo(52, 72);
+      g.lineTo(0, 68);
+      g.fill();
+    }
+    if (eyes || mask) {
+      // white (or glowing) eye slits that read at any distance
+      g.fillStyle = eyes ?? "#ffffff";
+      g.beginPath();
+      if (mood === "angry" || eyes) {
+        g.moveTo(28, 50); g.lineTo(56, 56); g.lineTo(54, 64); g.lineTo(30, 62);
+        g.moveTo(100, 50); g.lineTo(72, 56); g.lineTo(74, 64); g.lineTo(98, 62);
+      } else {
+        g.ellipse(42, 56, 11, 8, 0, 0, Math.PI * 2);
+        g.ellipse(86, 56, 11, 8, 0, 0, Math.PI * 2);
+      }
+      g.fill();
+      if (!eyes) {
+        g.fillStyle = "#1b1b1b";
+        g.fillRect(40, 53, 6, 7);
+        g.fillRect(84, 53, 6, 7);
+      }
+      g.strokeStyle = "#1b1b1b";
+      g.fillStyle = "#3b1414";
+      g.lineWidth = 4;
+      g.beginPath();
+      if (mood === "shout" || mood === "scared") {
+        g.ellipse(64, 92, 11, 13, 0, 0, Math.PI * 2);
+        g.fill();
+      } else if (mood === "angry" || eyes) {
+        // gritted teeth
+        g.fillStyle = "#f4f1e6";
+        g.fillRect(46, 84, 36, 12);
+        g.strokeRect(46, 84, 36, 12);
+        g.beginPath();
+        for (let x = 55; x < 82; x += 9) { g.moveTo(x, 84); g.lineTo(x, 96); }
+        g.stroke();
+      } else if (mood === "happy") {
+        g.arc(64, 78, 16, 0, Math.PI);
+        g.fill();
+      } else {
+        g.arc(64, 76, 14, 0.15 * Math.PI, 0.85 * Math.PI);
+        g.stroke();
+      }
+      return;
+    }
     if (mood === "grin") {
       // an echo's face: hollow black eyes and a smile far too wide
       g.fillStyle = "#050505";
@@ -308,7 +367,12 @@ export const faceTex = (skin: string, mood: "smile" | "scared" | "shout" | "worr
     g.strokeStyle = "#3a2a1a";
     g.lineWidth = 4;
     g.beginPath();
-    if (mood === "worried" || mood === "scared") {
+    if (mood === "angry") {
+      g.moveTo(30, 36);
+      g.lineTo(52, 46);
+      g.moveTo(98, 36);
+      g.lineTo(76, 46);
+    } else if (mood === "worried" || mood === "scared") {
       g.moveTo(32, 40);
       g.lineTo(50, 34);
       g.moveTo(96, 40);
@@ -333,6 +397,10 @@ export const faceTex = (skin: string, mood: "smile" | "scared" | "shout" | "worr
     } else if (mood === "shout" || mood === "scared") {
       g.ellipse(64, 92, 11, mood === "shout" ? 14 : 9, 0, 0, Math.PI * 2);
       g.fill();
+    } else if (mood === "angry") {
+      g.moveTo(50, 94);
+      g.lineTo(78, 94);
+      g.stroke();
     } else {
       g.moveTo(52, 92);
       g.lineTo(76, 90);
@@ -361,10 +429,51 @@ export const shadowFaceTex = () =>
   });
 
 /** Torso front: open jacket over a shirt, or a hoodie with a pocket. */
-export const torsoTex = (jacket: string, shirt: string, kind: "jacket" | "hoodie" | "tee" | "dress") =>
-  canvasTex(`torso-${jacket}-${shirt}-${kind}`, 128, 128, (g, w, h) => {
+export type Emblem = "bolt" | "star" | "flame" | "wave" | "eye" | "diamond" | "moon" | "gear";
+
+/** A chest emblem in a circle: the hero's sign, readable even when tiny. */
+const drawEmblem = (g: CanvasRenderingContext2D, emblem: Emblem, color: string, ring: string) => {
+  g.fillStyle = ring;
+  g.beginPath();
+  g.arc(64, 54, 30, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = color;
+  g.beginPath();
+  const poly = (pts: number[][]) => { g.moveTo(pts[0][0], pts[0][1]); pts.slice(1).forEach(([x, y]) => g.lineTo(x, y)); g.closePath(); };
+  switch (emblem) {
+    case "bolt": poly([[70, 28], [48, 58], [62, 58], [56, 82], [80, 48], [66, 48]]); break;
+    case "star":
+      poly(Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 10 : 24; const a = -Math.PI / 2 + (i * Math.PI) / 5; return [64 + Math.cos(a) * r, 55 + Math.sin(a) * r]; }));
+      break;
+    case "flame": poly([[64, 26], [80, 52], [74, 50], [78, 74], [64, 82], [50, 74], [54, 50], [48, 52]]); break;
+    case "wave":
+      g.lineWidth = 7; g.strokeStyle = color;
+      for (const y of [44, 58, 72]) { g.moveTo(40, y); g.bezierCurveTo(52, y - 10, 60, y + 10, 72, y); g.bezierCurveTo(80, y - 8, 86, y + 6, 90, y); }
+      g.stroke();
+      return;
+    case "eye": g.ellipse(64, 54, 22, 12, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = ring; g.beginPath(); g.arc(64, 54, 7, 0, Math.PI * 2); break;
+    case "moon": g.arc(64, 54, 20, 0, Math.PI * 2); g.fill(); g.fillStyle = ring; g.beginPath(); g.arc(72, 48, 17, 0, Math.PI * 2); break;
+    case "gear":
+      for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; g.rect(64 + Math.cos(a) * 18 - 5, 54 + Math.sin(a) * 18 - 5, 10, 10); }
+      g.fill(); g.beginPath(); g.arc(64, 54, 16, 0, Math.PI * 2); g.fill(); g.fillStyle = ring; g.beginPath(); g.arc(64, 54, 6, 0, Math.PI * 2); break;
+    default: poly([[64, 28], [86, 54], [64, 80], [42, 54]]);
+  }
+  g.fill();
+};
+
+export const torsoTex = (jacket: string, shirt: string, kind: "jacket" | "hoodie" | "tee" | "dress" | "suit", emblem?: Emblem) =>
+  canvasTex(`torso-${jacket}-${shirt}-${kind}-${emblem ?? ""}`, 128, 128, (g, w, h) => {
     g.fillStyle = jacket;
     g.fillRect(0, 0, w, h);
+    if (kind === "suit") {
+      // a hero suit: emblem on the chest, a belt
+      if (emblem) drawEmblem(g, emblem, shirt, shade(jacket, -0.25));
+      g.fillStyle = shade(jacket, -0.35);
+      g.fillRect(0, h - 22, w, 14);
+      g.fillStyle = shirt;
+      g.fillRect(54, h - 24, 20, 18);
+      return;
+    }
     if (kind === "jacket") {
       g.fillStyle = shirt;
       g.fillRect(40, 0, 48, h);

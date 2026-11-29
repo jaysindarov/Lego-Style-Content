@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 LOGS = ROOT / "logs"
-SKIP = {"_template"}
+SKIP = {"_template", "_lineup"}
 
 
 def load_env() -> None:
@@ -72,19 +72,18 @@ def claude(prompt: str, log, timeout: int = 5400) -> str:
 
 def past_stories() -> str:
     rows = []
-    for d in sorted((ROOT / "stories").iterdir()):
+    for d in sorted((ROOT / "stories").iterdir(), key=lambda p: p.stat().st_mtime):
         if d.name in SKIP or not (d / "story.json").exists():
             continue
         try:
-            title = json.loads((d / "story.json").read_text())["title"].get("en", "")
+            story = json.loads((d / "story.json").read_text())
         except Exception:
-            title = ""
-        first = ""
-        try:
-            first = json.loads((d / "story.json").read_text())["scenes"][0]["text"]["en"][:140]
-        except Exception:
-            pass
-        rows.append(f"- {d.name}: {title} | opens: {first}")
+            continue
+        title = story.get("title", {}).get("en", "")
+        first = story["scenes"][0]["text"]["en"][:140] if story.get("scenes") else ""
+        u = story.get("universe")
+        cast = f" | hero {u.get('hero')} vs {u.get('villain')}, part {u.get('part', 1)}/{u.get('of', 1)}: {u.get('arc', '')}" if u else ""
+        rows.append(f"- {d.name}: {title}{cast} | opens: {first}")
     return "\n".join(rows)
 
 
@@ -112,18 +111,35 @@ def main() -> None:
     todo = set(order[order.index(start):])
     step = "start"
     slug = resume or f"daily-{day}"
-    if not resume and (ROOT / "stories" / slug).exists():
-        notify(f"Daily Short for {day} skipped: stories/{slug} already exists.")
-        raise SystemExit(f"stories/{slug} already exists: today's Short was made (use --resume to continue it)")
+    sdir = ROOT / "stories" / slug
+    prewritten = False
+    if not resume and sdir.exists():
+        if (sdir / ".done").exists() or not (sdir / "story.json").exists():
+            notify(f"Daily Short for {day} skipped: stories/{slug} already exists.")
+            raise SystemExit(f"stories/{slug} already exists: today's Short was made (use --resume to continue it)")
+        prewritten = True  # Part 2 of a two-part story, written yesterday
     def stopped(signum, _frame):
         raise RuntimeError(f"stopped by signal {signum} (service timeout or shutdown)")
 
     signal.signal(signal.SIGTERM, stopped)
     with open(LOGS / f"{day}.log", "a") as log:
         try:
-            if not resume:
+            if prewritten:
+                log.write(f"\n{slug} was written yesterday (Part 2): skipping the writer\n")
+            elif not resume:
                 step = "writer"
-                prompt = (ROOT / "prompts" / "writer.md").read_text().replace("{SLUG}", slug).replace("{PAST}", past_stories())
+                nxt = (datetime.date.fromisoformat(day) + datetime.timedelta(days=1)).isoformat()
+                job = (
+                    f"Write today's episode in `stories/{slug}`. If you make it a two-part story, "
+                    f"Part 2 goes in `stories/daily-{nxt}` and airs tomorrow."
+                )
+                prompt = (
+                    (ROOT / "prompts" / "writer.md").read_text()
+                    .replace("{JOB}", job)
+                    .replace("{NEXT_SLUG}", f"daily-{nxt}")
+                    .replace("{SLUG}", slug)
+                    .replace("{PAST}", past_stories())
+                )
                 claude(prompt, log)
                 if not (ROOT / "stories" / slug / "story.json").exists():
                     raise RuntimeError(f"writer did not create stories/{slug}")
@@ -151,6 +167,7 @@ def main() -> None:
                     sh(py, str(TOOLS / "telegram.py"), "story", slug, lang, log=log)
                 else:  # stills, video, cover
                     sh(py, str(TOOLS / "build.py"), step, slug, lang, log=log)
+            (ROOT / "stories" / slug / ".done").write_text(datetime.datetime.now().isoformat())
             log.write(f"\nDONE {slug}\n")
         except Exception as e:  # noqa: BLE001
             traceback.print_exc(file=log)

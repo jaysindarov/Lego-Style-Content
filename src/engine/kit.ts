@@ -3,6 +3,7 @@
  * A shot is a pure function of its local time; the renderer cuts on words.
  */
 import type { Anim, Look, Mood } from "../world/Avatar";
+import type { PowerFx } from "../world/Powers";
 import { townLook } from "../world/Avatar";
 import type { V3 } from "../world/layout";
 import type { WormState } from "../world/Worm";
@@ -64,6 +65,8 @@ export type Frame = {
   giants?: GiantState[];
   lamp?: LampState; // the lighthouse lamp
   towerLamp?: number; // 0..1 the giant lamp on the clock tower spire
+  fx?: PowerFx; // superpower effects: beams, bursts, auras, shields, flight trails
+  subscribe?: boolean; // false hides the subscribe reminder in this shot (e.g. under the title card)
   houses?: MysteryHouseState[]; // the extra house(s) that appear at night
   note?: { text: string; k: number };
   rewind?: number; // 0..1 tape-rewind look (scanlines, tint, ◀◀)

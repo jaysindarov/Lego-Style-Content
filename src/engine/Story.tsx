@@ -10,6 +10,7 @@ import { clamp01, type Frame } from "./kit";
 import { Avatar } from "../world/Avatar";
 import { City } from "../world/City";
 import { Crack, Worm } from "../world/Worm";
+import { Powers } from "../world/Powers";
 import { BusStop, Bike, Benches, Car, ClockTower, Fountain, ShopRoof, ShopSign, SirenPole, TowerLamp } from "../world/Props";
 import { Dust, GroundFog, Lights, Mound, PALETTES, Sky, Wave } from "../world/Atmosphere";
 import { Giant } from "../world/Giant";
@@ -243,6 +244,7 @@ export const World: React.FC<{ f: Frame; t: number; lt: number }> = ({ f, t, lt 
       ))}
       {f.roofSet ? <RoofSet /> : null}
       {f.towerLamp !== undefined ? <TowerLamp on={f.towerLamp} t={t} /> : null}
+      {f.fx ? <Powers fx={f.fx} /> : null}
       <Wave center={[TOWER[0], TOWER_H - 6, TOWER[2]]} k={f.wave ?? 0} />
       <GroundFog density={f.fog} t={t} palette={f.palette} />
     </>
@@ -415,6 +417,97 @@ const ClockOverlay: React.FC<{ text?: string; accent?: string }> = ({ text, acce
     </div>
   ) : null;
 
+/** When the subscribe reminder shows: [start, length] in seconds. tools/sfx.py mirrors this
+ *  (subscribe_windows) to place the click and the bell, so keep the two in step. */
+export const subscribeWindows = (duration: number): [number, number][] => [
+  [Math.round(duration * 0.33 * 10) / 10, 3.6],
+  [Math.max(0, Math.round((duration - 5.6) * 10) / 10), 4.6],
+];
+
+/** An animated subscribe button: pops in, a hand clicks it, it turns into SUBSCRIBED,
+ *  the bell rings, then it pops out. Sits in the top third, clear of the captions. */
+const SubscribeOverlay: React.FC<{ t: number; duration: number; hidden?: boolean }> = ({ t, duration, hidden }) => {
+  if (hidden) return null;
+  const win = subscribeWindows(duration).find(([a, len]) => t >= a && t < a + len);
+  if (!win) return null;
+  const [a, len] = win;
+  const lt = t - a;
+  const popIn = clamp01(lt / 0.35);
+  const popOut = clamp01((len - lt) / 0.3);
+  const back = (x: number) => 1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2); // overshoot ease
+  const scale = back(popIn) * popOut;
+  const CLICK = 1.3;
+  const clicked = lt >= CLICK;
+  const press = lt >= CLICK && lt < CLICK + 0.15 ? 0.92 : 1;
+  // the hand slides in from the lower right, taps, then drifts away
+  const hk = clamp01((lt - 0.4) / (CLICK - 0.4));
+  const hx = 300 - 220 * (1 - Math.pow(1 - hk, 3)) + Math.max(0, lt - CLICK - 0.4) * 160;
+  const hy = 160 - 110 * (1 - Math.pow(1 - hk, 3)) + Math.max(0, lt - CLICK - 0.4) * 120;
+  const handOpacity = clamp01(lt / 0.5) * clamp01((CLICK + 1.4 - lt) / 0.4);
+  const ring = clicked ? Math.sin((lt - CLICK) * 28) * Math.exp(-(lt - CLICK) * 2.2) * 0.5 : 0;
+  const ripple = clicked ? clamp01((lt - CLICK) / 0.5) : 0;
+  const top = LAND ? 70 : 300;
+  return (
+    <div style={{ position: "absolute", top, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+      <div style={{ position: "relative", transform: `scale(${scale * press})`, transformOrigin: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 26,
+            padding: "22px 44px 22px 30px",
+            borderRadius: 999,
+            background: clicked ? "#e9e9e9" : "#ff1e1e",
+            boxShadow: "0 10px 0 rgba(0,0,0,0.55), 0 0 0 7px #ffffff",
+            fontFamily: "Rounded",
+            fontSize: 74,
+            letterSpacing: 2,
+            color: clicked ? "#3a3a3a" : "#ffffff",
+            whiteSpace: "nowrap",
+          }}
+        >
+          <svg width={86} height={60} viewBox="0 0 86 60">
+            <rect x={0} y={0} width={86} height={60} rx={18} fill={clicked ? "#9a9a9a" : "#ffffff"} />
+            <polygon points="34,16 34,44 58,30" fill={clicked ? "#e9e9e9" : "#ff1e1e"} />
+          </svg>
+          {clicked ? "SUBSCRIBED ✓" : "SUBSCRIBE"}
+          <svg width={70} height={74} viewBox="0 0 70 74" style={{ transform: `rotate(${ring * 40}deg)`, transformOrigin: "35px 8px" }}>
+            <path d="M35 6 C20 6 13 18 13 32 L13 46 L5 56 L65 56 L57 46 L57 32 C57 18 50 6 35 6 Z" fill={clicked ? "#3a3a3a" : "#ffffff"} />
+            <circle cx={35} cy={64} r={8} fill={clicked ? "#3a3a3a" : "#ffffff"} />
+          </svg>
+        </div>
+        {ripple > 0 && ripple < 1 ? (
+          <div
+            style={{
+              position: "absolute",
+              left: 210 - 120 * ripple,
+              top: 60 - 120 * ripple,
+              width: 240 * ripple,
+              height: 240 * ripple,
+              borderRadius: "50%",
+              border: `8px solid rgba(255,255,255,${1 - ripple})`,
+            }}
+          />
+        ) : null}
+        <svg
+          width={120}
+          height={140}
+          viewBox="0 0 120 140"
+          style={{ position: "absolute", left: 200 + hx, top: 40 + hy, opacity: handOpacity, filter: "drop-shadow(0 6px 0 rgba(0,0,0,0.5))" }}
+        >
+          <path
+            d="M38 8 C30 8 26 14 26 22 L26 70 L18 62 C12 56 2 60 6 70 L32 112 C38 124 48 132 64 132 L80 132 C98 132 110 120 110 100 L110 66 C110 58 104 54 98 56 C96 50 90 46 84 50 C82 44 74 40 68 46 L50 46 L50 22 C50 14 46 8 38 8 Z"
+            fill="#ffffff"
+            stroke="#111111"
+            strokeWidth={6}
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  );
+};
+
 export const Story: React.FC = () => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
@@ -446,6 +539,7 @@ export const Story: React.FC = () => {
       <ClockOverlay text={f.clock} accent={PALETTES[f.palette ?? "green"].accent} />
       <Caption t={t} />
       <AbsoluteFill style={{ background: `rgba(0,0,0,${Math.max(fadeOut, fadeIn)})` }} />
+      <SubscribeOverlay t={t} duration={timeline.duration} hidden={f.subscribe === false || !!f.clock || !!f.note || !!f.wall} />
     </AbsoluteFill>
   );
 };
