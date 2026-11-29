@@ -16,6 +16,7 @@ import fcntl
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import traceback
@@ -114,6 +115,10 @@ def main() -> None:
     if not resume and (ROOT / "stories" / slug).exists():
         notify(f"Daily Short for {day} skipped: stories/{slug} already exists.")
         raise SystemExit(f"stories/{slug} already exists: today's Short was made (use --resume to continue it)")
+    def stopped(signum, _frame):
+        raise RuntimeError(f"stopped by signal {signum} (service timeout or shutdown)")
+
+    signal.signal(signal.SIGTERM, stopped)
     with open(LOGS / f"{day}.log", "a") as log:
         try:
             if not resume:
